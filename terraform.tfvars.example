@@ -10,6 +10,7 @@ ssh_public_key   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE usuario@equipo"
 ec2_instance_type = "t3.micro"
 noip_hostname     = "aguafix-equipo1.ddns.net"
 s3_bucket_name    = "aguafix-fotos-ejemplo-unico-12345"
+api_image         = "sromero25/aguafix-api:latest" # Pendiente de confirmar
 
 # Marcadores para secretos. Su estrategia definitiva se definirá tras comprobar
 # compatibilidad de la API con IAM y un gestor de secretos.

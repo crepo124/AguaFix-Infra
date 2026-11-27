@@ -46,6 +46,11 @@ Las fotografías deben almacenarse en S3 privado. La visualización mediante `ph
 
 GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker compose pull` y `docker compose up -d`. La instalación de Docker y Docker Compose, servicios, healthchecks y No-IP se abordarán en fases posteriores.
 
+## Progreso
+
+- Fase 1 completada: documentación base, ejemplo de variables y exclusiones de archivos sensibles.
+- Fase 2 completada: versiones de Terraform/AWS provider, variables validadas y etiquetas comunes; aún no se declaran recursos AWS ni outputs.
+
 ## Pendientes
 
 - Confirmar que la imagen `sromero25/aguafix-api:latest` existe, es pública y funciona.
