@@ -8,11 +8,11 @@ Infraestructura como código para desplegar la API NestJS de AguaFix y PostgreSQ
 - EC2 `t3.micro` con Ubuntu 22.04 amd64.
 - API Dockerizada en el puerto público 80 (puerto interno 3000).
 - PostgreSQL 15 en red interna, con volumen persistente y sin exposición pública.
-- Bucket S3 privado para fotografías.
+- Bucket S3 con lectura pública limitada a fotografías ficticias de demostración.
 - Actualización dinámica de No-IP.
 - Actualizaciones remotas compatibles con GitHub Actions mediante Docker Compose.
 
-La infraestructura aún no está implementada: esta primera fase prepara documentación, parámetros de ejemplo y exclusiones de archivos sensibles.
+La configuración Terraform declara los recursos de red, EC2, S3 e IAM, pero no los provisiona hasta que se autorice explícitamente `terraform apply`.
 
 ## Red y acceso
 
@@ -44,10 +44,18 @@ No ejecutes `terraform apply` ni `terraform destroy` sin autorización explícit
 ## Seguridad
 
 - SSH se limitará mediante un CIDR configurable.
-- El bucket S3 será privado y no permitirá escritura pública.
+- El bucket S3 bloquea ACL públicas y solo permite lectura pública de objetos de demostración mediante su política.
 - Se evaluará el uso de roles IAM con privilegios mínimos antes de usar credenciales estáticas.
 - Las imágenes deberán exponerse mediante URLs prefirmadas u otro mecanismo autorizado compatible con la API.
 - No se deben versionar estados Terraform, variables privadas, secretos, llaves privadas ni planes.
+
+## Fotografías y acceso S3
+
+El bucket de fotografías usa cifrado SSE-S3 (`AES256`), propiedad `BucketOwnerEnforced` y no tiene borrado forzado. Una política permite exclusivamente `s3:GetObject` público sobre sus objetos de demostración; no permite escritura, borrado ni listado público. El bloqueo de ACL públicas se conserva, mientras que las opciones necesarias para que la política de lectura pública funcione se desactivan.
+
+La instancia EC2 recibe un rol IAM con permisos únicamente para cargar (`s3:PutObject`) y leer (`s3:GetObject`) objetos del bucket. No se crean usuarios ni access keys IAM. Esta configuración mantiene la compatibilidad de `photoUrl` con el frontend existente sin URLs prefirmadas. Solo se usarán fotografías ficticias o de prueba, sin datos personales.
+
+El bloqueo de acceso público configurado a nivel de cuenta AWS puede impedir esta política aunque el bucket la permita. Antes de la demostración, comprueba esa configuración con el responsable de la cuenta; no la modifiques sin autorización.
 
 ## Integración de la API
 

@@ -30,13 +30,13 @@ Variables esperadas por la API:
 
 Valores de base de datos acordados: `DB_HOST=db`, `DB_USERNAME=postgres`, `DB_NAME=aguafix_db`.
 
-Las fotografías deben almacenarse en S3 privado. La visualización mediante `photoUrl` debe resolverse con URLs prefirmadas u otro mecanismo autorizado y compatible con la API.
+Para la demostración, las fotografías ficticias o de prueba sin datos personales se leerán públicamente desde S3 mediante `photoUrl`. No se usarán URLs prefirmadas en esta etapa.
 
 ## Decisiones de seguridad y operación
 
 - SSH se restringirá mediante un CIDR configurable; no se abrirá indiscriminadamente.
 - El acceso SSH desde GitHub Actions requerirá un mecanismo acotado y documentado; no se implementará sin definirlo.
-- S3 no permitirá escritura pública y tendrá bloqueo de acceso público.
+- S3 no permitirá escritura pública, eliminación ni listado públicos. Para la demostración se permite únicamente `s3:GetObject` público mediante política de bucket, manteniendo bloqueadas las ACL públicas.
 - Se preferirán roles IAM con permisos mínimos para EC2 si la API es compatible; verificar antes de retirar credenciales estáticas.
 - No incluir secretos reales en el repositorio, Terraform, `user_data` ni estado cuando exista alternativa segura.
 - Excluir estados, variables privadas, llaves privadas, planes y `.terraform`; conservar `.terraform.lock.hcl`.
@@ -51,12 +51,14 @@ GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker c
 - Fase 1 completada: documentación base, ejemplo de variables y exclusiones de archivos sensibles.
 - Fase 2 completada: versiones de Terraform/AWS provider, variables validadas y etiquetas comunes; aún no se declaran recursos AWS ni outputs.
 - Fase 3 completada: AMI oficial dinámica de Ubuntu 22.04, VPC/subred predeterminadas o existentes configurables, Security Group, Key Pair, EC2 endurecida y outputs no sensibles.
+- Fase 4 completada: bucket S3 con SSE-S3, propiedad reforzada y lectura pública solo de fotos de demostración; rol e Instance Profile de EC2 limitados a leer y cargar objetos.
 
 ## Pendientes
 
 - Confirmar que la imagen `sromero25/aguafix-api:latest` existe, es pública y funciona.
 - Confirmar el dominio No-IP.
-- Verificar soporte de IAM y URLs prefirmadas en la API.
+- Confirmar que la API obtiene credenciales del rol IAM en EC2 para cargar fotografías y que el frontend consume `photoUrl` público sin URLs prefirmadas.
+- Verificar el bloqueo de acceso público a nivel de cuenta AWS antes de la demostración; puede anular la política pública del bucket.
 - Definir mecanismo de secretos y acceso SSH desde GitHub Actions.
 - Para GitHub Actions, definir SSM Session Manager o una regla SSH temporal y restringida; no ampliar el CIDR permanente del Security Group.
 - Definir clave pública SSH, CIDR permitido y nombre único del bucket.

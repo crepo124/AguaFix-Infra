@@ -125,7 +125,7 @@ variable "noip_hostname" {
 }
 
 variable "s3_bucket_name" {
-  description = "Nombre globalmente único del bucket S3 privado para fotografías."
+  description = "Nombre globalmente único del bucket S3 para fotografías de prueba; debe cumplir las reglas de nombres de S3."
   type        = string
 
   validation {

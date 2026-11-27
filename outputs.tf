@@ -12,3 +12,8 @@ output "ssh_command" {
   description = "Comando SSH de referencia; sustituye la ruta por tu llave privada local."
   value       = "ssh -i /ruta/a/tu/llave-privada ubuntu@${aws_instance.api.public_ip}"
 }
+
+output "s3_bucket_name" {
+  description = "Nombre del bucket privado utilizado para fotografías."
+  value       = aws_s3_bucket.photos.bucket
+}

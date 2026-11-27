@@ -94,12 +94,114 @@ resource "aws_key_pair" "api" {
   })
 }
 
+resource "aws_s3_bucket" "photos" {
+  bucket        = var.s3_bucket_name
+  force_destroy = false
+
+  tags = merge(local.common_tags, {
+    Name = "${var.project_name}-${var.environment}-photos"
+  })
+}
+
+resource "aws_s3_bucket_public_access_block" "photos" {
+  bucket = aws_s3_bucket.photos.id
+
+  block_public_acls       = true
+  block_public_policy     = false
+  ignore_public_acls      = true
+  restrict_public_buckets = false
+}
+
+resource "aws_s3_bucket_ownership_controls" "photos" {
+  bucket = aws_s3_bucket.photos.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "photos" {
+  bucket = aws_s3_bucket.photos.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+data "aws_iam_policy_document" "public_photo_read" {
+  statement {
+    sid       = "PublicReadForDemonstrationPhotos"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.photos.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "public_photo_read" {
+  bucket = aws_s3_bucket.photos.id
+  policy = data.aws_iam_policy_document.public_photo_read.json
+
+  depends_on = [aws_s3_bucket_public_access_block.photos]
+}
+
+data "aws_iam_policy_document" "ec2_assume_role" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["ec2.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "ec2_api" {
+  name               = "${var.project_name}-${var.environment}-ec2-api"
+  assume_role_policy = data.aws_iam_policy_document.ec2_assume_role.json
+
+  tags = merge(local.common_tags, {
+    Name = "${var.project_name}-${var.environment}-ec2-api"
+  })
+}
+
+data "aws_iam_policy_document" "api_s3_access" {
+  statement {
+    sid = "ReadAndWritePhotoObjects"
+
+    actions = [
+      "s3:GetObject",
+      "s3:PutObject",
+    ]
+
+    resources = ["${aws_s3_bucket.photos.arn}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "api_s3_access" {
+  name   = "${var.project_name}-${var.environment}-photos-access"
+  role   = aws_iam_role.ec2_api.id
+  policy = data.aws_iam_policy_document.api_s3_access.json
+}
+
+resource "aws_iam_instance_profile" "api" {
+  name = "${var.project_name}-${var.environment}-api"
+  role = aws_iam_role.ec2_api.name
+}
+
 resource "aws_instance" "api" {
   ami                         = data.aws_ami.ubuntu_2204.id
   instance_type               = var.ec2_instance_type
   subnet_id                   = local.network_subnet_id
   vpc_security_group_ids      = [aws_security_group.api.id]
   key_name                    = aws_key_pair.api.key_name
+  iam_instance_profile        = aws_iam_instance_profile.api.name
   associate_public_ip_address = true
 
   root_block_device {
