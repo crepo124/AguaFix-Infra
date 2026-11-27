@@ -144,6 +144,17 @@ variable "api_image" {
   }
 }
 
+variable "postgres_image" {
+  description = "Imagen Docker de PostgreSQL usada por el despliegue."
+  type        = string
+  default     = "postgres:15-alpine"
+
+  validation {
+    condition     = var.postgres_image == "postgres:15-alpine"
+    error_message = "postgres_image debe ser postgres:15-alpine."
+  }
+}
+
 variable "db_password" {
   description = "Contraseña de PostgreSQL; gestionar fuera del repositorio."
   type        = string

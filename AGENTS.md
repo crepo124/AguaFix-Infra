@@ -52,6 +52,7 @@ GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker c
 - Fase 2 completada: versiones de Terraform/AWS provider, variables validadas y etiquetas comunes; aún no se declaran recursos AWS ni outputs.
 - Fase 3 completada: AMI oficial dinámica de Ubuntu 22.04, VPC/subred predeterminadas o existentes configurables, Security Group, Key Pair, EC2 endurecida y outputs no sensibles.
 - Fase 4 completada: bucket S3 con SSE-S3, propiedad reforzada y lectura pública solo de fotos de demostración; rol e Instance Profile de EC2 limitados a leer y cargar objetos.
+- Fase 5 completada: plantilla de inicio para Docker/Compose, API y PostgreSQL, despliegue protegido por secretos en tiempo de ejecución y actualización periódica de No-IP.
 
 ## Pendientes
 
@@ -60,6 +61,8 @@ GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker c
 - Confirmar que la API obtiene credenciales del rol IAM en EC2 para cargar fotografías y que el frontend consume `photoUrl` público sin URLs prefirmadas.
 - Verificar el bloqueo de acceso público a nivel de cuenta AWS antes de la demostración; puede anular la política pública del bucket.
 - Definir mecanismo de secretos y acceso SSH desde GitHub Actions.
+- Confirmar el mecanismo de aprovisionamiento de `/etc/aguafix/runtime.env` y `/etc/aguafix/noip.env` sin exponer secretos en Terraform, `user_data` o GitHub Actions.
 - Para GitHub Actions, definir SSM Session Manager o una regla SSH temporal y restringida; no ampliar el CIDR permanente del Security Group.
+- Verificar soporte de IAM en la API antes de sustituir credenciales AWS estáticas y confirmar el comando de migraciones TypeORM antes de automatizarlo.
 - Definir clave pública SSH, CIDR permitido y nombre único del bucket.
 - Documentar pruebas de integración, video de demostración y `terraform destroy` posterior al examen.

@@ -203,6 +203,13 @@ resource "aws_instance" "api" {
   key_name                    = aws_key_pair.api.key_name
   iam_instance_profile        = aws_iam_instance_profile.api.name
   associate_public_ip_address = true
+  user_data = templatefile("${path.module}/user_data.sh.tftpl", {
+    api_image      = var.api_image
+    aws_region     = var.aws_region
+    noip_hostname  = var.noip_hostname
+    postgres_image = var.postgres_image
+    s3_bucket_name = var.s3_bucket_name
+  })
 
   root_block_device {
     encrypted   = true

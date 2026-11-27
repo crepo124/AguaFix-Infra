@@ -16,6 +16,7 @@ root_volume_size  = 20
 noip_hostname     = "aguafix-equipo1.ddns.net"
 s3_bucket_name    = "aguafix-fotos-ejemplo-unico-12345" # Público solo para lectura de fotos ficticias de demostración.
 api_image         = "sromero25/aguafix-api:latest" # Pendiente de confirmar
+postgres_image    = "postgres:15-alpine"
 
 # Marcadores para secretos. Su estrategia definitiva se definirá tras comprobar
 # compatibilidad de la API con IAM y un gestor de secretos.

@@ -57,6 +57,16 @@ La instancia EC2 recibe un rol IAM con permisos únicamente para cargar (`s3:Put
 
 El bloqueo de acceso público configurado a nivel de cuenta AWS puede impedir esta política aunque el bucket la permita. Antes de la demostración, comprueba esa configuración con el responsable de la cuenta; no la modifiques sin autorización.
 
+## Despliegue automatizado
+
+`user_data.sh.tftpl` instala Docker y Docker Compose en Ubuntu 22.04, crea `/home/ubuntu/aguafix` y deja un `compose.yaml` con API y PostgreSQL. Solo publica `80:3000`; PostgreSQL usa un volumen persistente, healthcheck y una red interna sin puertos publicados. Docker queda habilitado al arranque.
+
+El arranque requiere que un operador aprovisiona de forma segura `/etc/aguafix/runtime.env` (propietario `root`, permisos `0600`) con los secretos de base de datos y correo. Terraform no guarda esos valores ni los incluye en `user_data`. Hasta confirmar soporte de IAM en la API, las credenciales AWS estáticas siguen siendo una alternativa compatible pendiente; si se usan, deben obtenerse fuera de Terraform y almacenarse únicamente en ese archivo protegido. El rol IAM de EC2 ya está disponible para una futura integración compatible.
+
+El script deja `aguafix-deploy` para ejecutar `docker compose pull` y `docker compose up -d` desde `/home/ubuntu/aguafix`; GitHub Actions debe invocarlo solo después de garantizar que el archivo de secretos existe, sin ampliar SSH. Las migraciones TypeORM no se ejecutan automáticamente: primero debe verificarse el comando exacto y su idempotencia en la imagen de la API.
+
+No-IP se actualiza cada cinco minutos mediante el endpoint oficial de actualización dinámica y credenciales en `/etc/aguafix/noip.env` con permisos `0600`. El timer no revela secretos en sus logs y espera el aprovisionamiento seguro de ese archivo.
+
 ## Integración de la API
 
 La solución debe ser compatible con `POST /auth/register`, `POST /auth/login`, `POST /reports` y `GET /reports`. El contrato detallado, decisiones y elementos pendientes se encuentran en [AGENTS.md](AGENTS.md).

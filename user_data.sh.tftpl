@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+readonly APP_DIR="/home/ubuntu/aguafix"
+readonly CONFIG_DIR="/etc/aguafix"
+readonly LOG_TAG="aguafix-bootstrap"
+
+log() {
+  logger -t "$${LOG_TAG}" -- "$${1}"
+}
+
+trap 'log "Bootstrap failed at line $${LINENO}"' ERR
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y ca-certificates curl gnupg
+
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+chmod a+r /etc/apt/keyrings/docker.gpg
+
+cat >/etc/apt/sources.list.d/docker.list <<'DOCKER_REPOSITORY'
+deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu jammy stable
+DOCKER_REPOSITORY
+
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker
+usermod -aG docker ubuntu
+
+install -d -o ubuntu -g ubuntu -m 0750 "$${APP_DIR}"
+install -d -o root -g root -m 0700 "$${CONFIG_DIR}"
+
+cat >"$${APP_DIR}/compose.yaml" <<'COMPOSE'
+services:
+  db:
+    image: "${postgres_image}"
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: $${DB_PASSWORD:?DB_PASSWORD is required}
+      POSTGRES_DB: aguafix_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d aguafix_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - database
+
+  api:
+    image: "${api_image}"
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "80:3000"
+    environment:
+      PORT: "3000"
+      DB_HOST: "db"
+      DB_PORT: "5432"
+      DB_USERNAME: "postgres"
+      DB_PASSWORD: $${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_NAME: "aguafix_db"
+      MAILER_SERVICE: $${MAILER_SERVICE:?MAILER_SERVICE is required}
+      MAILER_EMAIL: $${MAILER_EMAIL:?MAILER_EMAIL is required}
+      MAILER_SECRET_KEY: $${MAILER_SECRET_KEY:?MAILER_SECRET_KEY is required}
+      MAINTENANCE_EMAIL: $${MAINTENANCE_EMAIL:?MAINTENANCE_EMAIL is required}
+      AWS_REGION: "${aws_region}"
+      AWS_ACCESS_KEY_ID: $${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: $${AWS_SECRET_ACCESS_KEY:-}
+      AWS_S3_BUCKET: "${s3_bucket_name}"
+    networks:
+      - application
+      - database
+
+volumes:
+  postgres_data:
+
+networks:
+  application:
+  database:
+    internal: true
+COMPOSE
+
+chown ubuntu:ubuntu "$${APP_DIR}/compose.yaml"
+chmod 0640 "$${APP_DIR}/compose.yaml"
+
+cat >"$${CONFIG_DIR}/runtime.env.example" <<'RUNTIME_ENV'
+# Copia este archivo como /etc/aguafix/runtime.env, completa los secretos y usa chmod 0600.
+DB_PASSWORD=REEMPLAZAR_CON_SECRETO
+MAILER_SERVICE=REEMPLAZAR_SERVICIO
+MAILER_EMAIL=REEMPLAZAR_CORREO
+MAILER_SECRET_KEY=REEMPLAZAR_CON_SECRETO
+MAINTENANCE_EMAIL=REEMPLAZAR_CORREO
+# Mantener vacías si la API confirma soporte de IAM mediante el Instance Profile.
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+RUNTIME_ENV
+chmod 0600 "$${CONFIG_DIR}/runtime.env.example"
+
+cat >/usr/local/bin/aguafix-deploy <<'DEPLOY_SCRIPT'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+readonly APP_DIR="/home/ubuntu/aguafix"
+readonly RUNTIME_ENV="/etc/aguafix/runtime.env"
+
+if [[ ! -s "$${RUNTIME_ENV}" ]]; then
+  logger -t aguafix-deploy -- "Runtime secrets are not provisioned; deployment skipped"
+  exit 0
+fi
+
+cd "$${APP_DIR}"
+docker compose --env-file "$${RUNTIME_ENV}" pull
+docker compose --env-file "$${RUNTIME_ENV}" up -d
+DEPLOY_SCRIPT
+chmod 0750 /usr/local/bin/aguafix-deploy
+
+cat >/etc/systemd/system/aguafix-deploy.service <<'DEPLOY_SERVICE'
+[Unit]
+Description=AguaFix Docker Compose deployment
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/aguafix-deploy
+DEPLOY_SERVICE
+
+cat >"$${CONFIG_DIR}/noip.env.example" <<'NOIP_ENV'
+# Copia este archivo como /etc/aguafix/noip.env, completa los secretos y usa chmod 0600.
+NOIP_USERNAME=REEMPLAZAR_USUARIO
+NOIP_PASSWORD=REEMPLAZAR_CON_SECRETO
+NOIP_HOSTNAME=${noip_hostname}
+NOIP_ENV
+chmod 0600 "$${CONFIG_DIR}/noip.env.example"
+
+cat >/usr/local/bin/aguafix-noip-update <<'NOIP_SCRIPT'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+readonly NOIP_ENV="/etc/aguafix/noip.env"
+
+if [[ ! -s "$${NOIP_ENV}" ]]; then
+  logger -t aguafix-noip -- "No-IP credentials are not provisioned; update skipped"
+  exit 0
+fi
+
+set -a
+# shellcheck disable=SC1090
+source "$${NOIP_ENV}"
+set +a
+
+: "$${NOIP_USERNAME:?NOIP_USERNAME is required}"
+: "$${NOIP_PASSWORD:?NOIP_PASSWORD is required}"
+: "$${NOIP_HOSTNAME:?NOIP_HOSTNAME is required}"
+
+response="$(curl --fail --silent --show-error \
+  --user "$${NOIP_USERNAME}:$${NOIP_PASSWORD}" \
+  --user-agent "AguaFix/1.0 contacto@$${NOIP_HOSTNAME}" \
+  "https://dynupdate.no-ip.com/nic/update?hostname=$${NOIP_HOSTNAME}")"
+
+case "$${response}" in
+  good*|nochg*) logger -t aguafix-noip -- "No-IP update accepted" ;;
+  *) logger -t aguafix-noip -- "No-IP update rejected"; exit 1 ;;
+esac
+NOIP_SCRIPT
+chmod 0750 /usr/local/bin/aguafix-noip-update
+
+cat >/etc/systemd/system/aguafix-noip.service <<'NOIP_SERVICE'
+[Unit]
+Description=AguaFix No-IP dynamic DNS update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/aguafix-noip-update
+NOIP_SERVICE
+
+cat >/etc/systemd/system/aguafix-noip.timer <<'NOIP_TIMER'
+[Unit]
+Description=Periodic AguaFix No-IP dynamic DNS update
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+NOIP_TIMER
+
+systemctl daemon-reload
+systemctl enable --now aguafix-deploy.service
+systemctl enable --now aguafix-noip.timer
+log "Bootstrap completed without provisioning runtime secrets"
