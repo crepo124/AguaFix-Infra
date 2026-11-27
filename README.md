@@ -14,6 +14,12 @@ Infraestructura como código para desplegar la API NestJS de AguaFix y PostgreSQ
 
 La infraestructura aún no está implementada: esta primera fase prepara documentación, parámetros de ejemplo y exclusiones de archivos sensibles.
 
+## Red y acceso
+
+La instancia se desplegará en la VPC predeterminada de `us-east-2` y en la subred predeterminada de `us-east-2a` si `vpc_id` y `public_subnet_id` son `null`. Esta opción depende de que la cuenta AWS conserve esa VPC y subred. Para una red existente personalizada, define ambos IDs y asegúrate de que la subred sea pública, tenga ruta a un Internet Gateway y asigne una IP pública.
+
+El Security Group permite HTTP por el puerto 80 y limita SSH al CIDR `ssh_allowed_cidr`; no expone los puertos 3000 ni 5432. GitHub Actions no debe ampliar esta regla: queda pendiente definir un acceso acotado, como SSM Session Manager o una regla temporal limitada al ejecutor autorizado.
+
 ## Requisitos locales
 
 - Terraform instalado.

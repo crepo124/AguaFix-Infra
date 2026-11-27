@@ -41,12 +41,66 @@ variable "ec2_instance_type" {
 }
 
 variable "ssh_allowed_cidr" {
-  description = "Bloque CIDR autorizado para SSH; se aplicará al Security Group en una fase posterior."
+  description = "Bloque CIDR autorizado para SSH en el Security Group."
   type        = string
 
   validation {
     condition     = can(cidrnetmask(var.ssh_allowed_cidr))
     error_message = "ssh_allowed_cidr debe ser un bloque CIDR válido."
+  }
+}
+
+variable "vpc_id" {
+  description = "ID de una VPC existente. Si es null, se utilizará la VPC predeterminada de la región."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.vpc_id == null || can(regex("^vpc-[0-9a-f]+$", var.vpc_id))
+    error_message = "vpc_id debe ser null o un ID de VPC válido."
+  }
+}
+
+variable "public_subnet_id" {
+  description = "ID de una subred pública existente. Si es null, se utilizará la subred predeterminada de availability_zone."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.public_subnet_id == null || can(regex("^subnet-[0-9a-f]+$", var.public_subnet_id))
+    error_message = "public_subnet_id debe ser null o un ID de subred válido."
+  }
+}
+
+variable "availability_zone" {
+  description = "Zona de disponibilidad usada para descubrir la subred predeterminada cuando no se proporciona public_subnet_id."
+  type        = string
+  default     = "us-east-2a"
+
+  validation {
+    condition     = can(regex("^us-east-2[a-z]$", var.availability_zone))
+    error_message = "availability_zone debe pertenecer a us-east-2."
+  }
+}
+
+variable "key_pair_name" {
+  description = "Nombre del Key Pair de AWS que se creará a partir de ssh_public_key."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._-]{1,255}$", var.key_pair_name))
+    error_message = "key_pair_name contiene caracteres no permitidos."
+  }
+}
+
+variable "root_volume_size" {
+  description = "Tamaño en GiB del volumen raíz gp3 cifrado de la instancia."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.root_volume_size >= 8
+    error_message = "root_volume_size debe ser de al menos 8 GiB."
   }
 }
 

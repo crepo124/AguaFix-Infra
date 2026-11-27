@@ -50,6 +50,7 @@ GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker c
 
 - Fase 1 completada: documentación base, ejemplo de variables y exclusiones de archivos sensibles.
 - Fase 2 completada: versiones de Terraform/AWS provider, variables validadas y etiquetas comunes; aún no se declaran recursos AWS ni outputs.
+- Fase 3 completada: AMI oficial dinámica de Ubuntu 22.04, VPC/subred predeterminadas o existentes configurables, Security Group, Key Pair, EC2 endurecida y outputs no sensibles.
 
 ## Pendientes
 
@@ -57,5 +58,6 @@ GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker c
 - Confirmar el dominio No-IP.
 - Verificar soporte de IAM y URLs prefirmadas en la API.
 - Definir mecanismo de secretos y acceso SSH desde GitHub Actions.
+- Para GitHub Actions, definir SSM Session Manager o una regla SSH temporal y restringida; no ampliar el CIDR permanente del Security Group.
 - Definir clave pública SSH, CIDR permitido y nombre único del bucket.
 - Documentar pruebas de integración, video de demostración y `terraform destroy` posterior al examen.
