@@ -1,0 +1,24 @@
+# Copia este archivo como terraform.tfvars y sustituye los valores de ejemplo.
+# Nunca subas terraform.tfvars ni secretos reales al repositorio.
+
+aws_region       = "us-east-2"
+project_name     = "aguafix"
+environment      = "dev"
+ssh_allowed_cidr = "203.0.113.10/32" # IP pública autorizada de ejemplo
+ssh_public_key   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE usuario@equipo"
+
+ec2_instance_type = "t3.micro"
+noip_hostname     = "aguafix-equipo1.ddns.net"
+s3_bucket_name    = "aguafix-fotos-ejemplo-unico-12345"
+
+# Marcadores para secretos. Su estrategia definitiva se definirá tras comprobar
+# compatibilidad de la API con IAM y un gestor de secretos.
+db_password            = "REEMPLAZAR_CON_SECRETO"
+mailer_service         = "REEMPLAZAR_SERVICIO"
+mailer_email           = "REEMPLAZAR_CORREO"
+mailer_secret_key      = "REEMPLAZAR_CON_SECRETO"
+maintenance_email      = "REEMPLAZAR_CORREO"
+noip_username          = "REEMPLAZAR_USUARIO"
+noip_password          = "REEMPLAZAR_CON_SECRETO"
+aws_access_key_id      = "DEJAR_VACIO_SI_SE_USA_IAM"
+aws_secret_access_key  = "DEJAR_VACIO_SI_SE_USA_IAM"

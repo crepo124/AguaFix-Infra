@@ -1,0 +1,32 @@
+# Terraform working files
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Terraform plans and private variable files
+*.tfplan
+*.tfvars
+!terraform.tfvars.example
+
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_rsa.pub
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
