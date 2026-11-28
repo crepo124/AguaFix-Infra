@@ -16,6 +16,7 @@ Este repositorio contiene la infraestructura como código para desplegar la API 
 - No-IP confirmado: `aguafix-eq1.ddns.net`.
 - Bucket confirmado: `aguafix-fotos-us-east-2-eq1-2026`.
 - EC2 confirmada: `3.144.255.207` (IP pública actual, no Elastic IP).
+- CI/CD usa el usuario dedicado `aguafix-deploy`; `ubuntu` se conserva exclusivamente para administración.
 
 ## Contrato de integración
 
@@ -43,6 +44,7 @@ Para la demostración, las fotografías ficticias o de prueba sin datos personal
 - No incluir secretos reales en el repositorio, Terraform, `user_data` ni estado cuando exista alternativa segura.
 - Excluir estados, variables privadas, llaves privadas, planes y `.terraform`; conservar `.terraform.lock.hcl`.
 - No ejecutar `terraform apply`, `terraform destroy` ni crear recursos AWS sin autorización explícita.
+- El contrato CI/CD es exactamente `sudo -n /usr/local/sbin/aguafix-deploy <digest>` y acepta solo `sromero25/aguafix-api@sha256:` seguido de 64 hexadecimales minúsculos.
 
 ## Flujo esperado
 
@@ -53,6 +55,8 @@ GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker c
 - Durante el despliegue se ajustaron las descripciones del Security Group en `main.tf` para eliminar acentos; conservar esos dos cambios.
 - Las variables secretas heredadas no son consumidas por recursos ni plantilla; se conservan para aceptar tfvars privados existentes. Los secretos operativos se proveen solo en `/etc/aguafix/runtime.env` y `/etc/aguafix/noip.env`, con propietario `root` y permisos `0600`.
 - La documentación anterior aún describía S3 privado y URLs prefirmadas. La decisión vigente es lectura pública limitada a fotos ficticias mediante `photoUrl`, sin escritura, borrado ni listado públicos.
+- El Compose previo era modificable por `ubuntu` y no persistía un digest. La configuración nueva usa `/opt/aguafix`, estado root-only y digest inmutable; mantener el proyecto Compose `aguafix` para conservar volumen y red.
+- IMDSv2 requiere hop limit `2` para que la API Dockerizada pueda obtener credenciales IAM. Mantener `http_tokens = required`.
 
 ## Progreso
 
@@ -62,6 +66,7 @@ GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker c
 - Fase 4 completada: bucket S3 con SSE-S3, propiedad reforzada y lectura pública solo de fotos de demostración; rol e Instance Profile de EC2 limitados a leer y cargar objetos.
 - Fase 5 completada: plantilla de inicio para Docker/Compose, API y PostgreSQL, despliegue protegido por secretos en tiempo de ejecución y actualización periódica de No-IP.
 - Fase 6 en curso: documentación operativa, respaldo/restauración y pruebas finales; API, migraciones y GitHub Actions no se declaran completados.
+- Fase 7 en curso: despliegue inmutable, usuario CI/CD restringido e instalador de actualización existente; no ejecutar la migración sin revisión y autorización.
 
 ## Pendientes
 
@@ -73,4 +78,7 @@ GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker c
 - Definir acceso SSH o SSM restringido desde GitHub Actions, sin abrir SSH públicamente.
 - Para GitHub Actions, definir SSM Session Manager o una regla SSH temporal y restringida; no ampliar el CIDR permanente del Security Group.
 - Mantener el aprovisionamiento de `/etc/aguafix/runtime.env` y `/etc/aguafix/noip.env` fuera de Terraform, `user_data` y GitHub Actions.
+- La migración inicial usa `GET /reports` porque la API histórica devuelve 404 en `GET /`; los despliegues de imágenes nuevas usan la URL de salud configurada, actualmente la raíz.
+- Aplicar el hop limit IMDSv2 mediante una operación AWS autorizada separada y confirmar que no implica reemplazo de EC2.
+- Configurar runner con CIDR fijo o GitHub OIDC + SSM para no abrir SSH a rangos dinámicos de GitHub-hosted runners.
 - Documentar pruebas de integración, video de demostración y `terraform destroy` posterior al examen.

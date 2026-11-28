@@ -204,11 +204,14 @@ resource "aws_instance" "api" {
   iam_instance_profile        = aws_iam_instance_profile.api.name
   associate_public_ip_address = true
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
-    api_image      = var.api_image
-    aws_region     = var.aws_region
-    noip_hostname  = var.noip_hostname
-    postgres_image = var.postgres_image
-    s3_bucket_name = var.s3_bucket_name
+    api_image                = var.api_image
+    api_healthcheck_url      = var.api_healthcheck_url
+    aws_region               = var.aws_region
+    deploy_ssh_public_key    = var.deploy_ssh_public_key
+    noip_hostname            = var.noip_hostname
+    postgres_image           = var.postgres_image
+    secure_deployment_common = file("${path.module}/scripts/secure-deployment-common.sh")
+    s3_bucket_name           = var.s3_bucket_name
   })
 
   root_block_device {
@@ -218,8 +221,9 @@ resource "aws_instance" "api" {
   }
 
   metadata_options {
-    http_endpoint = "enabled"
-    http_tokens   = "required"
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
   }
 
   tags = merge(local.common_tags, {

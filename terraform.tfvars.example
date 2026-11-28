@@ -6,6 +6,7 @@ project_name     = "aguafix"
 environment      = "dev"
 ssh_allowed_cidr = "203.0.113.10/32" # IP pública autorizada de ejemplo
 ssh_public_key   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE usuario@equipo"
+deploy_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE aguafix-deploy"
 
 ec2_instance_type = "t3.micro"
 availability_zone = "us-east-2a"
@@ -16,6 +17,7 @@ root_volume_size  = 20
 noip_hostname     = "aguafix-eq1.ddns.net"
 s3_bucket_name    = "aguafix-fotos-ejemplo-unico-12345" # Lectura pública solo de fotos ficticias de demostración.
 api_image         = "sromero25/aguafix-api:latest"
+api_healthcheck_url = "http://127.0.0.1:80/" # Confirmar endpoint de salud de la API.
 postgres_image    = "postgres:15-alpine"
 
 # Los secretos de base de datos, correo, No-IP y credenciales AWS temporales
