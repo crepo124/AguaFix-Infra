@@ -144,6 +144,27 @@ variable "api_image" {
   }
 }
 
+variable "api_healthcheck_url" {
+  description = "URL HTTP local que el wrapper usa para verificar la API tras un despliegue. Debe confirmarse con la API."
+  type        = string
+  default     = "http://127.0.0.1:80/"
+
+  validation {
+    condition     = can(regex("^http://127\\.0\\.0\\.1:80(/.*)?$", var.api_healthcheck_url))
+    error_message = "api_healthcheck_url debe usar http://127.0.0.1:80/."
+  }
+}
+
+variable "deploy_ssh_public_key" {
+  description = "Clave pública exclusiva del usuario aguafix-deploy para CI/CD; no usar la clave administrativa de ubuntu."
+  type        = string
+
+  validation {
+    condition     = can(regex("^ssh-(ed25519|rsa|ecdsa) ", var.deploy_ssh_public_key))
+    error_message = "deploy_ssh_public_key debe tener un formato de clave pública SSH compatible."
+  }
+}
+
 variable "postgres_image" {
   description = "Imagen Docker de PostgreSQL usada por el despliegue."
   type        = string

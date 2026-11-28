@@ -44,7 +44,7 @@ El bloqueo de acceso público a nivel de cuenta AWS puede impedir esta política
 
 ## Despliegue, Docker Compose y secretos
 
-`user_data.sh.tftpl` instala Docker y Docker Compose, habilita Docker al arranque y crea `/home/ubuntu/aguafix/compose.yaml`. El servicio `aguafix-deploy` ejecuta desde ese directorio:
+`user_data.sh.tftpl` instala Docker y Docker Compose, habilita Docker al arranque y crea `/opt/aguafix/compose.yaml` root-owned. La ruta `/home/ubuntu/aguafix` solo corresponde a la instalación anterior y se usa como origen durante la migración existente.
 
 ```bash
 docker compose --env-file /etc/aguafix/runtime.env pull
@@ -65,9 +65,35 @@ sudoedit /etc/aguafix/noip.env
 
 `runtime.env` contiene variables de base de datos, correo y, solo mientras la API no soporte IAM, credenciales AWS requeridas por la API. `noip.env` contiene usuario, contraseña y hostname de No-IP. No registrar ni mostrar sus valores. El rol IAM ya está asociado a EC2; retirar credenciales estáticas depende de la validación de la API.
 
-No-IP usa su endpoint oficial mediante `aguafix-noip.timer`. GitHub Actions debe tener acceso restringido y ejecutar Compose solo cuando los secretos ya existan; no debe ampliar el Security Group. Las migraciones TypeORM no se ejecutan automáticamente hasta confirmar comando e idempotencia.
+No-IP usa su endpoint oficial mediante `aguafix-noip.timer`. GitHub Actions debe tener acceso restringido y ejecutar Compose solo cuando los secretos ya existan; no debe ampliar el Security Group. Las migraciones TypeORM se ejecutan en el inicio de la imagen API; validar su compatibilidad antes de un rollback.
 
 Las operaciones Compose que leen `/etc/aguafix/runtime.env` requieren permisos autorizados. Usar el servicio o script de despliegue autorizado; no copiar el archivo ni ampliar sus permisos para facilitar ejecuciones manuales. Las variables sensibles heredadas existen solo para compatibilidad con tfvars privados anteriores y no deben recibir credenciales reales en `terraform.tfvars`.
+
+## Despliegue inmutable y CI/CD
+
+Las instancias nuevas usan `/opt/aguafix/compose.yaml`, propiedad de `root:root`. El proyecto Compose se llama explícitamente `aguafix`, por lo que conserva el volumen efectivo `aguafix_postgres_data` y la red existente al mover la configuración desde la ruta histórica.
+
+La imagen inicial configurable sigue siendo `sromero25/aguafix-api:latest`. Cada actualización CI/CD debe usar exclusivamente un digest inmutable y ejecutar exactamente:
+
+```bash
+sudo -n /usr/local/sbin/aguafix-deploy sromero25/aguafix-api@sha256:<digest-de-64-hexadecimales-minusculas>
+```
+
+El wrapper root-owned rechaza cualquier otra forma de argumento, bloquea despliegues simultáneos, ejecuta solamente `docker compose pull api` y `docker compose up -d --no-deps api`, verifica la URL local configurada y conserva el digest anterior si falla. El digest confirmado se guarda atómicamente en `/etc/aguafix/deployed-image.env`; el servicio de inicio lo reutiliza tras reiniciar EC2. Un rollback se realiza desplegando de nuevo el digest anterior conocido. Las migraciones automáticas pueden impedir un rollback compatible si modificaron el esquema de forma no reversible; respaldar PostgreSQL antes de actualizaciones de riesgo.
+
+`aguafix-deploy` es un usuario exclusivo de CI/CD: no pertenece al grupo `docker`, no tiene sudo general y su clave pública es independiente de la clave administrativa. Su sudoers permite solo el wrapper. El usuario `ubuntu` conserva administración mediante sudo; por ello no se debe presentar la restricción del usuario CI/CD como protección frente a un administrador comprometido.
+
+GitHub Actions debe conectarse como `aguafix-deploy`, usar su clave exclusiva y enviar únicamente el contrato anterior. El acceso SSH debe limitarse a un runner con CIDR de salida fijo o sustituirse por GitHub OIDC + SSM. Los runners hospedados por GitHub no proporcionan un CIDR fijo adecuado para abrir SSH de forma permanente.
+
+El rol IAM de EC2 se mantiene disponible para la API. IMDSv2 es obligatorio y el hop limit se configura en `2` para permitir solicitudes desde Docker. La API debe usar el proveedor de credenciales por defecto cuando se retiren las credenciales estáticas de `runtime.env`.
+
+## Actualización de la instancia existente
+
+No se debe confiar en una modificación de `user_data` para actualizar la EC2 existente: AWS no reejecuta esa plantilla automáticamente y su actualización puede requerir detener la instancia. Antes de migrar, realizar un respaldo PostgreSQL, conservar el acceso SSH administrativo de `ubuntu`, disponer de la clave pública exclusiva de `aguafix-deploy` y comprobar que la API histórica responde `GET /reports` en la instancia.
+
+El instalador versionado `scripts/upgrade-existing-instance.sh --deploy-key-file <clave-publica>` usa la biblioteca revisable `scripts/secure-deployment-common.sh`, respalda Compose y la unidad heredada en `/var/backups/aguafix`, identifica el contenedor API por etiquetas Compose (con compatibilidad para sus nombres antiguos), conserva su digest exacto y reemplaza controladamente la unidad heredada `aguafix-deploy.service`. No sobrescribe `runtime.env` ni `noip.env`, no ejecuta Compose, no elimina contenedores/volúmenes/redes y conserva No-IP. Debe ejecutarse manualmente por un administrador autorizado, nunca desde Terraform ni GitHub Actions.
+
+La actualización de IMDSv2 es independiente: el cambio `http_put_response_hop_limit = 2` se aplica a los metadatos de la instancia existente mediante una operación AWS autorizada. Antes de aplicarla, revisar un plan para confirmar que no reemplaza EC2; después comprobar credenciales IAM desde el contenedor. No forma parte del instalador ni debe mezclarse con la migración Compose.
 
 ## Persistencia, respaldo y restauración PostgreSQL
 
