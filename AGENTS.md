@@ -6,14 +6,16 @@ Este repositorio contiene la infraestructura como código para desplegar la API 
 
 ## Requisitos de infraestructura
 
-- Región: `us-east-2`.
+- Región confirmada: `us-east-2`.
 - Instancia: EC2 `t3.micro` con Ubuntu 22.04 amd64.
 - Usuario SSH: `ubuntu`.
 - Directorio de despliegue: `/home/ubuntu/aguafix`.
-- API: imagen propuesta `sromero25/aguafix-api:latest`, puerto interno `3000` y público `80`.
+- API confirmada: `sromero25/aguafix-api:latest`, puerto interno `3000` y público `80`.
 - Base de datos: `postgres:15-alpine`, puerto interno `5432`, sin exposición pública y con volumen persistente.
 - Recursos previstos: EC2, Security Group, Key Pair y bucket S3.
-- No-IP propuesto: `aguafix-equipo1.ddns.net`; requiere confirmación.
+- No-IP confirmado: `aguafix-eq1.ddns.net`.
+- Bucket confirmado: `aguafix-fotos-us-east-2-eq1-2026`.
+- EC2 confirmada: `3.144.255.207` (IP pública actual, no Elastic IP).
 
 ## Contrato de integración
 
@@ -44,7 +46,13 @@ Para la demostración, las fotografías ficticias o de prueba sin datos personal
 
 ## Flujo esperado
 
-GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker compose pull` y `docker compose up -d`. La instalación de Docker y Docker Compose, servicios, healthchecks y No-IP se abordarán en fases posteriores.
+GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker compose pull` y `docker compose up -d`, una vez validado el flujo y definido acceso restringido. Docker, Compose, healthchecks y No-IP ya se configuran mediante `user_data`.
+
+## Problemas detectados y decisiones aplicadas
+
+- Durante el despliegue se ajustaron las descripciones del Security Group en `main.tf` para eliminar acentos; conservar esos dos cambios.
+- Las variables secretas heredadas no son consumidas por recursos ni plantilla; se conservan para aceptar tfvars privados existentes. Los secretos operativos se proveen solo en `/etc/aguafix/runtime.env` y `/etc/aguafix/noip.env`, con propietario `root` y permisos `0600`.
+- La documentación anterior aún describía S3 privado y URLs prefirmadas. La decisión vigente es lectura pública limitada a fotos ficticias mediante `photoUrl`, sin escritura, borrado ni listado públicos.
 
 ## Progreso
 
@@ -53,16 +61,16 @@ GitHub Actions actualizará la instancia en `/home/ubuntu/aguafix` con `docker c
 - Fase 3 completada: AMI oficial dinámica de Ubuntu 22.04, VPC/subred predeterminadas o existentes configurables, Security Group, Key Pair, EC2 endurecida y outputs no sensibles.
 - Fase 4 completada: bucket S3 con SSE-S3, propiedad reforzada y lectura pública solo de fotos de demostración; rol e Instance Profile de EC2 limitados a leer y cargar objetos.
 - Fase 5 completada: plantilla de inicio para Docker/Compose, API y PostgreSQL, despliegue protegido por secretos en tiempo de ejecución y actualización periódica de No-IP.
+- Fase 6 en curso: documentación operativa, respaldo/restauración y pruebas finales; API, migraciones y GitHub Actions no se declaran completados.
 
 ## Pendientes
 
-- Confirmar que la imagen `sromero25/aguafix-api:latest` existe, es pública y funciona.
-- Confirmar el dominio No-IP.
-- Confirmar que la API obtiene credenciales del rol IAM en EC2 para cargar fotografías y que el frontend consume `photoUrl` público sin URLs prefirmadas.
+- El compañero de API debe corregir y confirmar las migraciones TypeORM antes de automatizarlas.
+- El compañero de API debe confirmar compatibilidad con el rol IAM antes de retirar credenciales AWS estáticas de `runtime.env`.
+- El compañero de API debe revisar y confirmar el flujo de GitHub Actions.
+- Confirmar que el frontend consume `photoUrl` público con fotos ficticias.
 - Verificar el bloqueo de acceso público a nivel de cuenta AWS antes de la demostración; puede anular la política pública del bucket.
-- Definir mecanismo de secretos y acceso SSH desde GitHub Actions.
-- Confirmar el mecanismo de aprovisionamiento de `/etc/aguafix/runtime.env` y `/etc/aguafix/noip.env` sin exponer secretos en Terraform, `user_data` o GitHub Actions.
+- Definir acceso SSH o SSM restringido desde GitHub Actions, sin abrir SSH públicamente.
 - Para GitHub Actions, definir SSM Session Manager o una regla SSH temporal y restringida; no ampliar el CIDR permanente del Security Group.
-- Verificar soporte de IAM en la API antes de sustituir credenciales AWS estáticas y confirmar el comando de migraciones TypeORM antes de automatizarlo.
-- Definir clave pública SSH, CIDR permitido y nombre único del bucket.
+- Mantener el aprovisionamiento de `/etc/aguafix/runtime.env` y `/etc/aguafix/noip.env` fuera de Terraform, `user_data` y GitHub Actions.
 - Documentar pruebas de integración, video de demostración y `terraform destroy` posterior al examen.

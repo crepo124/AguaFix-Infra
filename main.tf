@@ -53,11 +53,11 @@ data "aws_ami" "ubuntu_2204" {
 
 resource "aws_security_group" "api" {
   name_prefix = "${var.project_name}-${var.environment}-api-"
-  description = "Acceso HTTP público y SSH restringido para AguaFix"
+  description = "Acceso HTTP publico y SSH restringido para AguaFix"
   vpc_id      = local.network_vpc_id
 
   ingress {
-    description = "HTTP público hacia la API"
+    description = "HTTP publico hacia la API"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"

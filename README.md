@@ -1,83 +1,119 @@
 # AguaFix-Infra
 
-Infraestructura como código para desplegar la API NestJS de AguaFix y PostgreSQL en AWS con Terraform.
+Infraestructura como código para la API NestJS de AguaFix y PostgreSQL en AWS mediante Terraform.
 
-## Alcance previsto
+## Estado y configuración confirmada
 
-- AWS en `us-east-2`.
-- EC2 `t3.micro` con Ubuntu 22.04 amd64.
-- API Dockerizada en el puerto público 80 (puerto interno 3000).
-- PostgreSQL 15 en red interna, con volumen persistente y sin exposición pública.
-- Bucket S3 con lectura pública limitada a fotografías ficticias de demostración.
-- Actualización dinámica de No-IP.
-- Actualizaciones remotas compatibles con GitHub Actions mediante Docker Compose.
+La infraestructura está desplegada en `us-east-2`.
 
-La configuración Terraform declara los recursos de red, EC2, S3 e IAM, pero no los provisiona hasta que se autorice explícitamente `terraform apply`.
+- EC2: `3.144.255.207` (IP pública actual; puede cambiar sin Elastic IP).
+- No-IP: `http://aguafix-eq1.ddns.net`.
+- API: `sromero25/aguafix-api:latest`.
+- PostgreSQL: `postgres:15-alpine`, base `aguafix_db`.
+- S3: `aguafix-fotos-us-east-2-eq1-2026`.
+- Secretos de ejecución: `/etc/aguafix/runtime.env` y `/etc/aguafix/noip.env`.
 
-## Red y acceso
+Se confirmaron `terraform fmt -check`, `terraform validate`, `terraform state list` y outputs. Las pruebas de API, migraciones y GitHub Actions siguen pendientes.
 
-La instancia se desplegará en la VPC predeterminada de `us-east-2` y en la subred predeterminada de `us-east-2a` si `vpc_id` y `public_subnet_id` son `null`. Esta opción depende de que la cuenta AWS conserve esa VPC y subred. Para una red existente personalizada, define ambos IDs y asegúrate de que la subred sea pública, tenga ruta a un Internet Gateway y asigne una IP pública.
+## Arquitectura
 
-El Security Group permite HTTP por el puerto 80 y limita SSH al CIDR `ssh_allowed_cidr`; no expone los puertos 3000 ni 5432. GitHub Actions no debe ampliar esta regla: queda pendiente definir un acceso acotado, como SSM Session Manager o una regla temporal limitada al ejecutor autorizado.
+- EC2 `t3.micro`, Ubuntu 22.04, volumen raíz `gp3` cifrado e IMDSv2 obligatorio.
+- HTTP público en `80`; SSH en `22` solo desde `ssh_allowed_cidr`. Los puertos `3000` y `5432` no se publican.
+- Docker Compose publica API en `80:3000`; PostgreSQL usa la red interna `database`.
+- PostgreSQL usa `postgres_data`, healthcheck y reinicio `unless-stopped`.
+- S3 usa SSE-S3, `BucketOwnerEnforced` y `force_destroy = false`.
+- El rol de EC2 permite lectura y carga de objetos S3; no hay usuarios IAM ni access keys creadas por Terraform.
 
-## Requisitos locales
+## Fotografías S3
 
-- Terraform instalado.
-- AWS CLI configurada solo cuando se vaya a operar AWS de forma autorizada.
-- Una clave SSH pública para la instancia.
+Para la demostración académica, S3 permite únicamente lectura pública (`s3:GetObject`) de fotografías ficticias o de prueba. No permite escritura, eliminación ni listado públicos. No se usan URLs prefirmadas en esta etapa y no se deben cargar datos personales.
 
-## Uso inicial
+El bloqueo de acceso público a nivel de cuenta AWS puede impedir esta política. Verificarlo antes de la demostración, sin modificarlo sin autorización.
+
+## Requisitos y configuración Terraform
+
+- Terraform compatible con `providers.tf`.
+- AWS CLI solo para operaciones autorizadas.
+- Una clave SSH pública; la clave privada de despliegue queda fuera del repositorio.
 
 1. Copia `terraform.tfvars.example` como `terraform.tfvars`.
-2. Sustituye los valores ficticios por los de tu entorno. No subas ese archivo.
-3. Cuando se incorporen los archivos Terraform en fases posteriores, ejecuta:
+2. Completa solo valores de infraestructura no secretos, como CIDR SSH, clave pública y red existente si aplica.
+3. Ejecuta `terraform init`, `terraform fmt -check`, `terraform validate` y `terraform plan` antes de cualquier cambio autorizado.
 
-   ```bash
-   terraform init
-   terraform fmt -check
-   terraform validate
-   terraform plan
-   ```
+`terraform.tfvars`, estados, planes, claves y `.terraform` están ignorados; `.terraform.lock.hcl` se versiona. No ejecutar `apply` ni `destroy` sin autorización expresa.
 
-No ejecutes `terraform apply` ni `terraform destroy` sin autorización explícita.
+## Despliegue, Docker Compose y secretos
 
-## Seguridad
+`user_data.sh.tftpl` instala Docker y Docker Compose, habilita Docker al arranque y crea `/home/ubuntu/aguafix/compose.yaml`. El servicio `aguafix-deploy` ejecuta desde ese directorio:
 
-- SSH se limitará mediante un CIDR configurable.
-- El bucket S3 bloquea ACL públicas y solo permite lectura pública de objetos de demostración mediante su política.
-- Se evaluará el uso de roles IAM con privilegios mínimos antes de usar credenciales estáticas.
-- Las imágenes deberán exponerse mediante URLs prefirmadas u otro mecanismo autorizado compatible con la API.
-- No se deben versionar estados Terraform, variables privadas, secretos, llaves privadas ni planes.
+```bash
+docker compose --env-file /etc/aguafix/runtime.env pull
+docker compose --env-file /etc/aguafix/runtime.env up -d
+```
 
-## Fotografías y acceso S3
+Antes de ejecutarlo, un operador debe crear manualmente los archivos de secretos sin copiarlos al repositorio, Terraform ni GitHub Actions. Los siguientes comandos fallan si el archivo ya existe y, por tanto, no lo sobrescriben:
 
-El bucket de fotografías usa cifrado SSE-S3 (`AES256`), propiedad `BucketOwnerEnforced` y no tiene borrado forzado. Una política permite exclusivamente `s3:GetObject` público sobre sus objetos de demostración; no permite escritura, borrado ni listado público. El bloqueo de ACL públicas se conserva, mientras que las opciones necesarias para que la política de lectura pública funcione se desactivan.
+```bash
+sudo test ! -e /etc/aguafix/runtime.env
+sudo install -o root -g root -m 0600 /dev/null /etc/aguafix/runtime.env
+sudoedit /etc/aguafix/runtime.env
 
-La instancia EC2 recibe un rol IAM con permisos únicamente para cargar (`s3:PutObject`) y leer (`s3:GetObject`) objetos del bucket. No se crean usuarios ni access keys IAM. Esta configuración mantiene la compatibilidad de `photoUrl` con el frontend existente sin URLs prefirmadas. Solo se usarán fotografías ficticias o de prueba, sin datos personales.
+sudo test ! -e /etc/aguafix/noip.env
+sudo install -o root -g root -m 0600 /dev/null /etc/aguafix/noip.env
+sudoedit /etc/aguafix/noip.env
+```
 
-El bloqueo de acceso público configurado a nivel de cuenta AWS puede impedir esta política aunque el bucket la permita. Antes de la demostración, comprueba esa configuración con el responsable de la cuenta; no la modifiques sin autorización.
+`runtime.env` contiene variables de base de datos, correo y, solo mientras la API no soporte IAM, credenciales AWS requeridas por la API. `noip.env` contiene usuario, contraseña y hostname de No-IP. No registrar ni mostrar sus valores. El rol IAM ya está asociado a EC2; retirar credenciales estáticas depende de la validación de la API.
 
-## Despliegue automatizado
+No-IP usa su endpoint oficial mediante `aguafix-noip.timer`. GitHub Actions debe tener acceso restringido y ejecutar Compose solo cuando los secretos ya existan; no debe ampliar el Security Group. Las migraciones TypeORM no se ejecutan automáticamente hasta confirmar comando e idempotencia.
 
-`user_data.sh.tftpl` instala Docker y Docker Compose en Ubuntu 22.04, crea `/home/ubuntu/aguafix` y deja un `compose.yaml` con API y PostgreSQL. Solo publica `80:3000`; PostgreSQL usa un volumen persistente, healthcheck y una red interna sin puertos publicados. Docker queda habilitado al arranque.
+Las operaciones Compose que leen `/etc/aguafix/runtime.env` requieren permisos autorizados. Usar el servicio o script de despliegue autorizado; no copiar el archivo ni ampliar sus permisos para facilitar ejecuciones manuales. Las variables sensibles heredadas existen solo para compatibilidad con tfvars privados anteriores y no deben recibir credenciales reales en `terraform.tfvars`.
 
-El arranque requiere que un operador aprovisiona de forma segura `/etc/aguafix/runtime.env` (propietario `root`, permisos `0600`) con los secretos de base de datos y correo. Terraform no guarda esos valores ni los incluye en `user_data`. Hasta confirmar soporte de IAM en la API, las credenciales AWS estáticas siguen siendo una alternativa compatible pendiente; si se usan, deben obtenerse fuera de Terraform y almacenarse únicamente en ese archivo protegido. El rol IAM de EC2 ya está disponible para una futura integración compatible.
+## Persistencia, respaldo y restauración PostgreSQL
 
-El script deja `aguafix-deploy` para ejecutar `docker compose pull` y `docker compose up -d` desde `/home/ubuntu/aguafix`; GitHub Actions debe invocarlo solo después de garantizar que el archivo de secretos existe, sin ampliar SSH. Las migraciones TypeORM no se ejecutan automáticamente: primero debe verificarse el comando exacto y su idempotencia en la imagen de la API.
+El volumen `postgres_data` conserva datos al recrear contenedores, pero **no reemplaza un respaldo** y se perdería al destruir la instancia.
 
-No-IP se actualiza cada cinco minutos mediante el endpoint oficial de actualización dinámica y credenciales en `/etc/aguafix/noip.env` con permisos `0600`. El timer no revela secretos en sus logs y espera el aprovisionamiento seguro de ese archivo.
+1. Antes de una operación riesgosa, crear un volcado con `pg_dump` dentro del contenedor `db`.
+2. Copiar el respaldo fuera de EC2 y verificar que no esté vacío.
+3. Para restaurar, detener temporalmente la API, ejecutar `psql` dentro de `db` contra `aguafix_db` usando el volcado verificado y reiniciar la API.
+4. Probar los endpoints afectados antes de considerar terminada la restauración.
 
-## Integración de la API
+Estas acciones deben ejecutarse solo por un operador autorizado, sin exponer la contraseña ni versionar respaldos.
 
-La solución debe ser compatible con `POST /auth/register`, `POST /auth/login`, `POST /reports` y `GET /reports`. El contrato detallado, decisiones y elementos pendientes se encuentran en [AGENTS.md](AGENTS.md).
+## Pruebas iniciales exitosas
 
-## Pruebas y entrega
+Se verificaron inicialmente el registro, la creación de reportes, la consulta de reportes y la carga de una imagen de prueba a S3. Estas evidencias deben conservarse sin exponer datos personales ni secretos.
 
-Antes de la entrega se documentarán pruebas de integración entre frontend, API, PostgreSQL y S3, junto con un video de demostración. Tras el examen, se deberá ejecutar y registrar `terraform destroy` únicamente con autorización para evitar costes.
+## Pruebas finales pendientes
 
-## Pendientes de confirmación
+- Healthcheck, reinicio de contenedores y conservación de datos.
+- Actualización No-IP y acceso por dominio.
+- Lectura pública de una fotografía ficticia mediante `photoUrl` desde el frontend.
+- Flujo restringido de GitHub Actions, migraciones TypeORM e IAM cuando el compañero de API termine sus cambios.
+- Correo de notificación recibido durante el flujo completo.
 
-- Imagen `sromero25/aguafix-api:latest`.
-- Dominio `aguafix-equipo1.ddns.net`.
-- Compatibilidad de la API con roles IAM y URLs prefirmadas de S3.
-- Método seguro para secretos y SSH desde GitHub Actions.
+## Video de entrega
+
+Mostrar sin secretos y en este orden:
+
+1. `terraform apply` autorizado y outputs.
+2. Cambio en la API, commit y push.
+3. GitHub Actions exitoso.
+4. Imagen actualizada en Docker Hub.
+5. Cambio visible en la API mediante No-IP.
+6. Frontend: registro/login, creación y listado de reportes con imagen.
+7. Objeto en S3 y correo recibido.
+8. `terraform destroy` autorizado después del examen.
+
+Explicar SSH restringido, ausencia de puertos 3000/5432 públicos y lectura S3 limitada a datos ficticios.
+
+## Destrucción controlada posterior al examen
+
+No ejecutar durante el examen ni sin autorización.
+
+1. Obtener autorización y realizar/verificar un respaldo PostgreSQL fuera de EC2.
+2. Documentar evidencias requeridas para la entrega.
+3. Obtener autorización adicional para vaciar el bucket y eliminar únicamente objetos de prueba; el bucket no usa borrado forzado.
+4. Confirmar que el bucket está vacío y ejecutar/revisar `terraform plan -destroy`.
+5. Con autorización explícita, ejecutar `terraform destroy`.
+6. Confirmar que no quedan recursos facturables y registrar la operación.

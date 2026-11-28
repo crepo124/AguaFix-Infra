@@ -155,63 +155,65 @@ variable "postgres_image" {
   }
 }
 
+# Variables heredadas para aceptar tfvars privados existentes. Ningún recurso
+# Terraform las consume: los secretos operativos se entregan en runtime.env o
+# noip.env. No añadir valores reales a terraform.tfvars.example.
 variable "db_password" {
-  description = "Contraseña de PostgreSQL; gestionar fuera del repositorio."
+  description = "Compatibilidad heredada; la contraseña real se gestiona en /etc/aguafix/runtime.env."
   type        = string
   sensitive   = true
+  default     = null
 }
 
 variable "mailer_service" {
-  description = "Servicio de correo usado por la API."
+  description = "Compatibilidad heredada; el servicio real se gestiona en /etc/aguafix/runtime.env."
   type        = string
+  default     = null
 }
 
 variable "mailer_email" {
-  description = "Cuenta de correo usada por la API."
+  description = "Compatibilidad heredada; el correo real se gestiona en /etc/aguafix/runtime.env."
   type        = string
-
-  validation {
-    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.mailer_email))
-    error_message = "mailer_email debe ser una dirección de correo válida."
-  }
+  default     = null
 }
 
 variable "mailer_secret_key" {
-  description = "Secreto o contraseña del servicio de correo; gestionar fuera del repositorio."
+  description = "Compatibilidad heredada; el secreto real se gestiona en /etc/aguafix/runtime.env."
   type        = string
   sensitive   = true
+  default     = null
 }
 
 variable "maintenance_email" {
-  description = "Correo de notificaciones de mantenimiento."
+  description = "Compatibilidad heredada; el correo real se gestiona en /etc/aguafix/runtime.env."
   type        = string
-
-  validation {
-    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.maintenance_email))
-    error_message = "maintenance_email debe ser una dirección de correo válida."
-  }
+  default     = null
 }
 
 variable "noip_username" {
-  description = "Usuario de No-IP; gestionar fuera del repositorio."
+  description = "Compatibilidad heredada; el usuario real se gestiona en /etc/aguafix/noip.env."
   type        = string
   sensitive   = true
+  default     = null
 }
 
 variable "noip_password" {
-  description = "Contraseña de No-IP; gestionar fuera del repositorio."
+  description = "Compatibilidad heredada; la contraseña real se gestiona en /etc/aguafix/noip.env."
   type        = string
   sensitive   = true
+  default     = null
 }
 
 variable "aws_access_key_id" {
-  description = "Credencial estática temporal de AWS para la API; dejar vacía cuando se confirme IAM."
+  description = "Compatibilidad heredada; una credencial temporal de API se gestiona en /etc/aguafix/runtime.env."
   type        = string
   sensitive   = true
+  default     = null
 }
 
 variable "aws_secret_access_key" {
-  description = "Secreto temporal de AWS para la API; dejar vacío cuando se confirme IAM."
+  description = "Compatibilidad heredada; el secreto temporal de API se gestiona en /etc/aguafix/runtime.env."
   type        = string
   sensitive   = true
+  default     = null
 }

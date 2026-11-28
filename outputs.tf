@@ -14,6 +14,6 @@ output "ssh_command" {
 }
 
 output "s3_bucket_name" {
-  description = "Nombre del bucket privado utilizado para fotografías."
+  description = "Nombre del bucket S3 con lectura pública limitada a fotografías ficticias de demostración."
   value       = aws_s3_bucket.photos.bucket
 }
